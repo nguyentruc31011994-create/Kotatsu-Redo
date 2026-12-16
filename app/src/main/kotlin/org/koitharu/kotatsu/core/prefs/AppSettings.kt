@@ -90,9 +90,9 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		get() {
 			val raw = prefs.getString(KEY_NAV_MAIN, null)?.split(',')
 			return if (raw.isNullOrEmpty()) {
-				listOf(NavItem.HISTORY, NavItem.FAVORITES, NavItem.EXPLORE, NavItem.STATS, NavItem.FEED)
+				DEFAULT_NAV_ITEMS
 			} else {
-				withStatsTab(raw.mapNotNull { x -> NavItem.entries.find(x) }.ifEmpty { listOf(NavItem.EXPLORE) })
+				raw.mapNotNull { x -> NavItem.entries.find(x) }.ifEmpty { listOf(NavItem.EXPLORE) }
 			}
 		}
 		set(value) {
@@ -665,26 +665,6 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 	val isReaderEraseGestureEnabled: Boolean
 		get() = prefs.getBoolean(KEY_READER_ERASE_GESTURE, true)
 
-	/**
-	 * Offers the Statistics tab once for existing layouts that still have room (up to 6 tabs).
-	 * Removing it afterwards sticks because of [KEY_NAV_STATS_OFFERED].
-	 */
-	private fun withStatsTab(items: List<NavItem>): List<NavItem> {
-		if (prefs.getBoolean(KEY_NAV_STATS_OFFERED, false)) {
-			return items
-		}
-		prefs.edit { putBoolean(KEY_NAV_STATS_OFFERED, true) }
-		if (NavItem.STATS in items || items.size >= NAV_ITEMS_MAX_WITH_STATS) {
-			return items
-		}
-		val updated = items.toMutableList().apply {
-			val feedIndex = indexOf(NavItem.FEED)
-			if (feedIndex >= 0) add(feedIndex, NavItem.STATS) else add(NavItem.STATS)
-		}
-		mainNavItems = updated
-		return updated
-	}
-
 	@get:FloatRange(from = 0.0, to = 0.5)
 	val defaultWebtoonZoomOut: Float
 		get() = prefs.getInt(KEY_WEBTOON_ZOOM_OUT, 0).coerceIn(0, 50) / 100f
@@ -1108,10 +1088,15 @@ class AppSettings @Inject constructor(@ApplicationContext context: Context) {
 		const val KEY_ERASE_TUTORIAL = "erase_tutorial"
 		const val TIP_ERASE_TUTORIAL = "erase_tutorial"
 		const val TIP_DISCOVER_DISMISS = "discover_dismiss"
+		internal val DEFAULT_NAV_ITEMS: List<NavItem> = listOf(
+			NavItem.HISTORY,
+			NavItem.FAVORITES,
+			NavItem.EXPLORE,
+			NavItem.FEED,
+		)
+
 		private const val KEY_NAV_SOURCES_OFFERED = "nav_sources_offered"
-		private const val KEY_NAV_STATS_OFFERED = "nav_stats_offered"
 		private const val NAV_ITEMS_ALWAYS_FIT = 5
-		private const val NAV_ITEMS_MAX_WITH_STATS = 6
 		const val KEY_PREFETCH_CONTENT = "prefetch_content"
 		const val KEY_APP_LOCALE = "app_locale"
 		const val KEY_SOURCES_GRID = "sources_grid"

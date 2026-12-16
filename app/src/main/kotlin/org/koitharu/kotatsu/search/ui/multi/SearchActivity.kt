@@ -11,6 +11,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.chip.Chip
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.combine
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.exceptions.resolve.SnackbarErrorObserver
 import org.koitharu.kotatsu.core.model.iconResId
@@ -109,27 +110,55 @@ class SearchActivity :
 		addMenuProvider(SearchMenuProvider(this, viewModel))
 
 		viewBinding.chipsStates.onChipClickListener = this
-		viewModel.selectedStates.observe(this) { states ->
-			bindStateChips(states)
+		combine(
+			viewModel.selectedStates,
+			viewModel.hideEmpty,
+			viewModel.hiddenEmptyCount,
+			::Triple,
+		).observe(this) { (states, hideEmpty, hiddenCount) ->
+			bindFilterChips(states, hideEmpty, hiddenCount)
 			invalidateMenu()
 		}
 		viewModel.list.observe(this, adapter)
 		viewModel.onError.observeEvent(this, SnackbarErrorObserver(viewBinding.recyclerView, null))
 	}
 
-	private fun bindStateChips(selected: Set<MangaState>) {
-		val chips = SearchViewModel.FILTERABLE_STATES.map { state ->
-			ChipsView.ChipModel(
-				titleResId = state.titleResId,
-				icon = state.iconResId,
-				isChecked = state in selected,
-				data = state,
-			)
+	private fun bindFilterChips(
+		selected: Set<MangaState>,
+		hideEmpty: Boolean,
+		hiddenCount: Int,
+	) {
+		val chips = buildList(SearchViewModel.FILTERABLE_STATES.size + 1) {
+			if (hiddenCount > 0 || !hideEmpty) {
+				add(
+					ChipsView.ChipModel(
+						titleResId = R.string.failed_sources,
+						icon = R.drawable.ic_error_small,
+						counter = hiddenCount,
+						isChecked = !hideEmpty,
+						data = CHIP_SHOW_ERRORS,
+					),
+				)
+			}
+			for (state in SearchViewModel.FILTERABLE_STATES) {
+				add(
+					ChipsView.ChipModel(
+						titleResId = state.titleResId,
+						icon = state.iconResId,
+						isChecked = state in selected,
+						data = state,
+					),
+				)
+			}
 		}
 		viewBinding.chipsStates.setChips(chips)
 	}
 
 	override fun onChipClick(chip: Chip, data: Any?) {
+		if (data === CHIP_SHOW_ERRORS) {
+			viewModel.setHideEmpty(!viewModel.hideEmpty.value)
+			return
+		}
 		val state = data as? MangaState ?: return
 		viewModel.toggleState(state)
 	}
@@ -238,5 +267,9 @@ class SearchActivity :
 
 	private fun collectSelectedItems(): Set<Manga> {
 		return viewModel.getItems(selectionController.peekCheckedIds())
+	}
+
+	companion object {
+		private val CHIP_SHOW_ERRORS = Any()
 	}
 }

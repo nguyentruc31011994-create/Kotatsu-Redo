@@ -529,11 +529,7 @@ class CommunityOnboardingDialog : DialogFragment() {
 
 		/** Whether [showIfNeeded] has something to put up. */
 		fun isNeeded(settings: CommunitySettings): Boolean {
-			if (settings.isEnabled && settings.nickname.isNullOrEmpty()) return true
-			// Either flag is proof the question has been put. `isEnabled` is set the moment somebody
-			// opts in, so it covers anyone who answered on a build that only recorded the answer at
-			// the last step - they would otherwise be asked again on every single launch, forever.
-			return !settings.hasSeenOnboarding && !settings.isEnabled
+			return settings.isEnabled && settings.nickname.isNullOrEmpty()
 		}
 
 		/** The nickname step on its own - see [isNameOnly]. */

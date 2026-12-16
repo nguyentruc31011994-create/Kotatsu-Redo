@@ -18,7 +18,7 @@ enum class ReaderControl {
 		 * back turns it on in the reader settings.
 		 */
 		val DEFAULT: Set<ReaderControl> = EnumSet.of(
-			PREV_CHAPTER, NEXT_CHAPTER, SLIDER, COMMENTS,
+			PREV_CHAPTER, NEXT_CHAPTER, SLIDER, PAGES_SHEET,
 		)
 	}
 }

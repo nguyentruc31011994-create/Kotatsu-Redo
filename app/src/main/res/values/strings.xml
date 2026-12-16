@@ -215,6 +215,7 @@
     <string name="enter_name">Enter name</string>
     <string name="pinned_sources_only">Pinned sources only</string>
     <string name="hide_empty_sources">Hide empty sources</string>
+    <string name="failed_sources">Failed sources</string>
     <string name="enabled_sources">Enabled sources</string>
     <string name="disabled_sources">Disabled sources</string>
     <string name="same_language_as_current">Same language as current</string>

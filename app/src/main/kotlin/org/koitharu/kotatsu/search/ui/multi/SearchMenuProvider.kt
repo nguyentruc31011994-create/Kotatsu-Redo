@@ -29,6 +29,8 @@ class SearchMenuProvider(
 				SearchKind.TAG -> R.id.action_kind_tag
 			},
 		)?.isChecked = true
+		menu.findItem(R.id.action_filter_pinned_only)?.isChecked = viewModel.isPinnedOnly
+		menu.findItem(R.id.action_filter_hide_empty)?.isChecked = viewModel.hideEmpty.value
 		val states = viewModel.selectedStates.value
 		menu.findItem(R.id.action_state_ongoing)?.isChecked = MangaState.ONGOING in states
 		menu.findItem(R.id.action_state_finished)?.isChecked = MangaState.FINISHED in states
@@ -40,14 +42,16 @@ class SearchMenuProvider(
 	override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
 		when (menuItem.itemId) {
 			R.id.action_filter_pinned_only -> {
-				menuItem.isChecked = !menuItem.isChecked
-				viewModel.setPinnedOnly(menuItem.isChecked)
+				val next = !viewModel.isPinnedOnly
+				menuItem.isChecked = next
+				viewModel.setPinnedOnly(next)
 				return true
 			}
 
 			R.id.action_filter_hide_empty -> {
-				menuItem.isChecked = !menuItem.isChecked
-				viewModel.setHideEmpty(menuItem.isChecked)
+				val next = !viewModel.hideEmpty.value
+				menuItem.isChecked = next
+				viewModel.setHideEmpty(next)
 				return true
 			}
 

@@ -447,27 +447,33 @@
 	</style>
 
 	<style name="Widget.Kotatsu.ExploreButton" parent="Widget.Material3.Button.ElevatedButton.Icon">
-		<item name="android:minHeight">56dp</item>
+		<item name="android:minHeight">44dp</item>
+		<item name="android:minWidth">0dp</item>
+		<item name="android:paddingStart">14dp</item>
+		<item name="android:paddingEnd">16dp</item>
+		<item name="android:paddingTop">0dp</item>
+		<item name="android:paddingBottom">0dp</item>
 		<item name="android:singleLine">true</item>
-		<item name="shapeAppearance">?shapeAppearanceCornerExtraLarge</item>
-		<item name="android:ellipsize">marquee</item>
-		<item name="android:marqueeRepeatLimit">marquee_forever</item>
-		<item name="iconSize">22dp</item>
-		<item name="iconPadding">16dp</item>
+		<item name="shapeAppearance">?shapeAppearanceCornerFull</item>
+		<item name="android:ellipsize">end</item>
+		<item name="iconSize">18dp</item>
+		<item name="iconPadding">8dp</item>
 		<item name="iconGravity">start</item>
 		<item name="iconTint">?attr/colorPrimary</item>
-		<item name="android:textColor">?attr/colorPrimary</item>
-		<item name="android:insetTop">2dp</item>
-		<item name="android:insetBottom">2dp</item>
-		<item name="android:gravity">start|center_vertical</item>
+		<item name="android:textColor">?attr/colorOnSurface</item>
+		<item name="android:textAppearance">?attr/textAppearanceLabelLarge</item>
+		<item name="android:insetTop">0dp</item>
+		<item name="android:insetBottom">0dp</item>
+		<item name="android:gravity">center_vertical|start</item>
 		<item name="backgroundTint">?attr/colorSurfaceContainerHigh</item>
 		<!-- Hack. Removing shadow. For AMOLED -->
 		<item name="android:outlineProvider">none</item>
-		<item name="elevation">24dp</item>
+		<item name="elevation">0dp</item>
 	</style>
 
 	<style name="Widget.Kotatsu.ExploreButton.SplitStart" parent="Widget.Kotatsu.ExploreButton">
 		<item name="shapeAppearanceOverlay">@style/ShapeAppearance.Kotatsu.SplitStart</item>
+		<item name="android:paddingEnd">10dp</item>
 		<item name="android:insetRight">0dp</item>
 	</style>
 
@@ -476,9 +482,12 @@
 		<item name="android:insetLeft">0dp</item>
 		<item name="android:insetTop">0dp</item>
 		<item name="android:insetBottom">0dp</item>
+		<item name="android:paddingStart">0dp</item>
+		<item name="android:paddingEnd">0dp</item>
 		<item name="iconPadding">0dp</item>
-		<item name="android:minWidth">48dp</item>
-		<item name="android:minHeight">0dp</item>
+		<item name="iconGravity">textStart</item>
+		<item name="android:minWidth">38dp</item>
+		<item name="android:minHeight">44dp</item>
 		<item name="android:gravity">center</item>
 	</style>
 

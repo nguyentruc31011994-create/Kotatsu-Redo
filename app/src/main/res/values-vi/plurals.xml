@@ -27,4 +27,28 @@
     <plurals name="minutes">
         <item quantity="other">%1$d phút</item>
     </plurals>
+    <plurals name="search_results_count">
+        <item quantity="other">%1$d kết quả</item>
+    </plurals>
+    <plurals name="pages">
+        <item quantity="other">%1$d trang</item>
+    </plurals>
+    <plurals name="sources_count">
+        <item quantity="other">%1$d nguồn</item>
+    </plurals>
+    <plurals name="community_rating_count">
+        <item quantity="other">%d đánh giá</item>
+    </plurals>
+    <plurals name="community_comments_count">
+        <item quantity="other">%d bình luận</item>
+    </plurals>
+    <plurals name="community_comment_rate_limited_in">
+        <item quantity="other">Tài khoản mới đã đạt giới hạn đăng bài tạm thời. Hãy thử lại sau khoảng %1$d phút.</item>
+    </plurals>
+    <plurals name="community_replies_count">
+        <item quantity="other">%d phản hồi mới</item>
+    </plurals>
+    <plurals name="tracker_stale_title">
+        <item quantity="other">%1$d truyện cập nhật đều đã hơn 4 tuần chưa có chương mới</item>
+    </plurals>
 </resources>

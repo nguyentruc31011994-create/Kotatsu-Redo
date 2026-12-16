@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -82,10 +83,17 @@ class SearchViewModel @Inject constructor(
 
 	private var includeDisabledSources = MutableStateFlow(false)
 	private var pinnedOnly = MutableStateFlow(false)
-	private var hideEmpty = MutableStateFlow(false)
+	private val _hideEmpty = MutableStateFlow(DEFAULT_HIDE_EMPTY)
+	val hideEmpty: StateFlow<Boolean> = _hideEmpty.asStateFlow()
+	val isPinnedOnly: Boolean
+		get() = pinnedOnly.value
 	private val _selectedStates = MutableStateFlow<Set<MangaState>>(emptySet())
 	val selectedStates: StateFlow<Set<MangaState>> = _selectedStates.asStateFlow()
 	private val results = MutableStateFlow<List<SearchResultsListModel>>(emptyList())
+
+	val hiddenEmptyCount: StateFlow<Int> = results.map { rows ->
+		rows.count { it.list.isEmpty() }
+	}.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, 0)
 
 	/**
 	 * Where each source's results belong on screen, keyed by source name. Sources answer in whatever
@@ -102,7 +110,7 @@ class SearchViewModel @Inject constructor(
 		results,
 		isLoading.dropWhile { !it },
 		includeDisabledSources,
-		hideEmpty,
+		_hideEmpty,
 		_selectedStates,
 	) { list, loading, includeDisabled, hideEmptyVal, states ->
 		val stateFiltered = filterResultsByStates(list, states)
@@ -165,7 +173,7 @@ class SearchViewModel @Inject constructor(
 	}
 
 	fun setHideEmpty(value: Boolean) {
-		hideEmpty.value = value
+		_hideEmpty.value = value
 	}
 
 	fun toggleState(state: MangaState) {
@@ -511,6 +519,8 @@ class SearchViewModel @Inject constructor(
 	}
 
 	companion object {
+		internal const val DEFAULT_HIDE_EMPTY = true
+
 		val FILTERABLE_STATES: List<MangaState> = listOf(
 			MangaState.ONGOING,
 			MangaState.FINISHED,

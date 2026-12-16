@@ -29,6 +29,7 @@ import org.koitharu.kotatsu.databinding.LayoutReaderActionsBinding
 import org.koitharu.kotatsu.details.ui.pager.ChaptersPagesSheet
 import org.koitharu.kotatsu.details.ui.pager.ChaptersPagesSheet.Companion.TAB_PAGES
 import org.koitharu.kotatsu.reader.ui.ReaderControlDelegate.OnInteractionListener
+import org.koitharu.kotatsu.sourcescore.data.CommunitySettings
 import javax.inject.Inject
 import com.google.android.material.R as materialR
 
@@ -45,6 +46,18 @@ class ReaderActionsView @JvmOverloads constructor(
 
 	@Inject
 	lateinit var settings: AppSettings
+
+	@Inject
+	lateinit var communitySettings: CommunitySettings
+
+	private val communityPrefs: SharedPreferences
+		get() = context.getSharedPreferences(CommunitySettings.FILE_NAME, Context.MODE_PRIVATE)
+
+	private val communityPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+		if (key == null || key == CommunitySettings.KEY_ENABLED) {
+			updateControlsVisibility()
+		}
+	}
 
 	private val binding = LayoutReaderActionsBinding.inflate(LayoutInflater.from(context), this)
 	private val rotationObserver = object : ContentObserver(handler) {
@@ -109,6 +122,8 @@ class ReaderActionsView @JvmOverloads constructor(
 	override fun onAttachedToWindow() {
 		super.onAttachedToWindow()
 		settings.subscribe(this)
+		communityPrefs.registerOnSharedPreferenceChangeListener(communityPrefsListener)
+		updateControlsVisibility()
 		context.contentResolver.registerContentObserver(
 			Settings.System.CONTENT_URI, true, rotationObserver,
 		)
@@ -116,6 +131,7 @@ class ReaderActionsView @JvmOverloads constructor(
 
 	override fun onDetachedFromWindow() {
 		settings.unsubscribe(this)
+		communityPrefs.unregisterOnSharedPreferenceChangeListener(communityPrefsListener)
 		context.contentResolver.unregisterContentObserver(rotationObserver)
 		super.onDetachedFromWindow()
 	}
@@ -196,7 +212,7 @@ class ReaderActionsView @JvmOverloads constructor(
 		binding.buttonPrev.isVisible = ReaderControl.PREV_CHAPTER in controls
 		binding.buttonNext.isVisible = ReaderControl.NEXT_CHAPTER in controls
 		binding.buttonPagesThumbs.isVisible = ReaderControl.PAGES_SHEET in controls
-		binding.buttonComments.isVisible = ReaderControl.COMMENTS in controls
+		binding.buttonComments.isVisible = ReaderControl.COMMENTS in controls && communitySettings.isEnabled
 		binding.buttonScreenRotation.isVisible = ReaderControl.SCREEN_ROTATION in controls
 		binding.buttonSave.isVisible = ReaderControl.SAVE_PAGE in controls
 		binding.buttonTimer.isVisible = ReaderControl.TIMER in controls

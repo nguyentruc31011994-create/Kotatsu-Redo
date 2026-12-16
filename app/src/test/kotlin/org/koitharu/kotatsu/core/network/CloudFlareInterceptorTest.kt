@@ -31,7 +31,7 @@ class CloudFlareInterceptorTest {
 						.message("Forbidden")
 						.header("Server", "cloudflare")
 						.header("cf-mitigated", "challenge")
-						.body("<html>Just a moment...</html>".toResponseBody("text/html".toMediaType()))
+						.body("<html><body><div id=\"challenge-error-title\">Just a moment...</div></body></html>".toResponseBody("text/html".toMediaType()))
 						.build()
 				},
 			)

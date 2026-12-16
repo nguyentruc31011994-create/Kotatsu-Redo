@@ -173,6 +173,15 @@ class LocalMangaRepository @Inject constructor(
 
 	suspend fun delete(manga: Manga): Boolean {
 		val file = manga.url.toUri().toFile()
+		if (file.isFile) {
+			org.koitharu.kotatsu.core.zip.ZipFilePool.evict(file.absolutePath)
+		} else if (file.isDirectory) {
+			file.listFiles()?.forEach { child ->
+				if (child.isFile && child.isZipArchive) {
+					org.koitharu.kotatsu.core.zip.ZipFilePool.evict(child.absolutePath)
+				}
+			}
+		}
 		val result = file.deleteAwait()
 		if (result) {
 			localMangaIndex.delete(manga.id)

@@ -24,6 +24,7 @@ class MultiMutexTest {
 		assert(mutex.size == 1)
 		mutex.unlock(2)
 		assert(mutex.isEmpty())
+		assertEquals(0, mutex.internalEntryCount)
 	}
 
 	@Test

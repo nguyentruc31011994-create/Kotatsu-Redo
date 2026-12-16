@@ -2,10 +2,17 @@ package org.koitharu.kotatsu.core.db.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import org.koitharu.kotatsu.core.db.TABLE_MANGA
 
-@Entity(tableName = TABLE_MANGA)
+@Entity(
+	tableName = TABLE_MANGA,
+	indices = [
+		Index("source"),
+		Index("public_url"),
+	],
+)
 data class MangaEntity(
 	@PrimaryKey(autoGenerate = false)
 	@ColumnInfo(name = "manga_id") val id: Long,

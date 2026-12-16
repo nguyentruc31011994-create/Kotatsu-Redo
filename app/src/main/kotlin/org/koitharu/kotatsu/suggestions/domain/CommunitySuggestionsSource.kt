@@ -222,15 +222,11 @@ class CommunitySuggestionsSource @Inject constructor(
 	 * could know, so it is never asked about.
 	 */
 	private suspend fun lookup(manga: Manga): Lookup? {
-		if (manga.isLocal) {
+		if (manga.isLocal || !settings.isEnabled) {
 			return null
 		}
-		return if (settings.isEnabled) {
-			val workId = workResolver.workIdFor(manga) ?: return null
-			Lookup(manga, workId, api.fetchSimilar(workId))
-		} else {
-			api.fetchSimilarPublic(manga.source.name, manga.url)?.let { Lookup(manga, it.workId, it.similar) }
-		}
+		val workId = workResolver.workIdFor(manga) ?: return null
+		return Lookup(manga, workId, api.fetchSimilar(workId))
 	}
 
 	/** One lookup per manga, in parallel; the same work read on two sources is answered once. */

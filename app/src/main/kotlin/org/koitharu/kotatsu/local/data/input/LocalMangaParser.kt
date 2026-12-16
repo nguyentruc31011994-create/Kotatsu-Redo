@@ -31,6 +31,7 @@ import org.koitharu.kotatsu.core.util.ext.toListSorted
 import org.koitharu.kotatsu.local.data.LocalKind
 import org.koitharu.kotatsu.local.data.LocalKinds
 import org.koitharu.kotatsu.local.data.MangaIndex
+import org.koitharu.kotatsu.local.data.hasEpubExtension
 import org.koitharu.kotatsu.local.data.hasZipExtension
 import org.koitharu.kotatsu.local.data.input.epub.EpubPackage
 import org.koitharu.kotatsu.local.data.input.epub.ZipFileEntries
@@ -75,13 +76,18 @@ class LocalMangaParser(
 	private val rootFile: File = File(uri.schemeSpecificPart)
 
 	suspend fun getManga(withDetails: Boolean): LocalManga = runInterruptible(Dispatchers.IO) {
-		if (rootFile.isEpubBook) {
+		if (rootFile.isFile && hasEpubExtension(rootFile.name)) {
 			return@runInterruptible getEpubManga(withDetails)
 		}
 		if (rootFile.isPdfDocument) {
 			return@runInterruptible getPdfManga(withDetails)
 		}
-		(uri.resolveFsAndPath()).use { (fileSystem, rootPath) ->
+		var detectedEpub = false
+		val localManga = (uri.resolveFsAndPath()).use { (fileSystem, rootPath) ->
+			if (rootFile.isZipArchive && fileSystem.hasEpubMimeType(rootPath)) {
+				detectedEpub = true
+				return@use null
+			}
 			val index = MangaIndex.read(fileSystem, rootPath / ENTRY_NAME_INDEX)
 			val mangaInfo = index?.getMangaInfo()
 			var kind = LocalKind.COMIC
@@ -167,27 +173,39 @@ class LocalMangaParser(
 				)
 			}.let { LocalManga(it, rootFile, kind) }
 		}
+		if (detectedEpub) {
+			return@runInterruptible getEpubManga(withDetails)
+		}
+		checkNotNull(localManga)
 	}
 
 	suspend fun getMangaInfo(): Manga? = runInterruptible(Dispatchers.IO) {
-		if (rootFile.isEpubBook || rootFile.isPdfDocument) {
+		if ((rootFile.isFile && hasEpubExtension(rootFile.name)) || rootFile.isPdfDocument) {
 			return@runInterruptible null // a book is never a saved copy of an online title, nor is a PDF
 		}
 		uri.resolveFsAndPath().use { (fileSystem, rootPath) ->
+			if (rootFile.isZipArchive && fileSystem.hasEpubMimeType(rootPath)) {
+				return@use null
+			}
 			val index = MangaIndex.read(fileSystem, rootPath / ENTRY_NAME_INDEX)
 			index?.getMangaInfo()
 		}
 	}
 
 	suspend fun getPages(chapter: MangaChapter): List<MangaPage> = runInterruptible(Dispatchers.IO) {
-		if (rootFile.isEpubBook) {
+		if (rootFile.isFile && hasEpubExtension(rootFile.name)) {
 			return@runInterruptible getEpubPages()
 		}
 		if (rootFile.isPdfDocument) {
 			return@runInterruptible getPdfPages()
 		}
 		val chapterUri = chapter.url.toUri().resolve()
-		chapterUri.resolveFsAndPath().use { (fileSystem, rootPath) ->
+		var detectedEpub = false
+		val pages = chapterUri.resolveFsAndPath().use { (fileSystem, rootPath) ->
+			if (rootFile.isZipArchive && fileSystem.hasEpubMimeType(rootPath)) {
+				detectedEpub = true
+				return@use emptyList()
+			}
 			val index = MangaIndex.read(fileSystem, rootPath / ENTRY_NAME_INDEX)
 			val entries = fileSystem.listRecursively(rootPath)
 				.filter { fileSystem.isRegularFile(it) }
@@ -213,6 +231,10 @@ class LocalMangaParser(
 					)
 				}
 		}
+		if (detectedEpub) {
+			return@runInterruptible getEpubPages()
+		}
+		pages
 	}
 
 	/**
@@ -522,6 +544,14 @@ class LocalMangaParser(
 		} else {
 			Path.DIRECTORY_SEPARATOR + this
 		}.toPath()
+
+		private fun FileSystem.hasEpubMimeType(rootPath: Path): Boolean = runCatching {
+			val path = rootPath / "mimetype"
+			val meta = metadataOrNull(path) ?: return@runCatching false
+			val size = meta.size ?: return@runCatching false
+			if (size !in 1..256) return@runCatching false
+			read(path) { readUtf8().trim() } == "application/epub+zip"
+		}.getOrDefault(false)
 
 		private fun String.fileNameToTitle() = substringBeforeLast('.')
 			.replace('_', ' ')

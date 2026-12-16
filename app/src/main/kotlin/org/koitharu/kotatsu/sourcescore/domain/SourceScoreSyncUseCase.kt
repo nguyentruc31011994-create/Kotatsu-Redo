@@ -36,9 +36,10 @@ class SourceScoreSyncUseCase @Inject constructor(
 ) {
 
 	suspend operator fun invoke(): Boolean {
-		if (settings.isEnabled) {
-			syncAccount()
+		if (!settings.isEnabled) {
+			return false
 		}
+		syncAccount()
 		return downloadScores()
 	}
 

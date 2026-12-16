@@ -6,6 +6,7 @@ import okio.Closeable
 import org.jetbrains.annotations.Blocking
 import org.koitharu.kotatsu.core.util.ext.printStackTraceDebug
 import org.koitharu.kotatsu.core.util.ext.withChildren
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -56,6 +57,7 @@ class ZipOutput(
 		return if (entryNames.add(entry.name)) {
 			val zipEntry = ZipEntry(entry.name)
 			withOutput { output ->
+				output.setLevel(levelForEntry(entry.name))
 				output.putNextEntry(zipEntry)
 				try {
 					other.getInputStream(entry).use { input ->
@@ -74,6 +76,7 @@ class ZipOutput(
 	@Blocking
 	fun finish() = withOutput { output ->
 		output.finish()
+		output.flush()
 	}
 
 	@Synchronized
@@ -106,6 +109,7 @@ class ZipOutput(
 					return false
 				}
 				val zipEntry = ZipEntry(name)
+				setLevel(levelForEntry(name))
 				putNextEntry(zipEntry)
 				try {
 					fis.copyTo(this)
@@ -123,6 +127,7 @@ class ZipOutput(
 			return false
 		}
 		val zipEntry = ZipEntry(name)
+		setLevel(compressionLevel)
 		putNextEntry(zipEntry)
 		try {
 			content.byteInputStream().copyTo(this)
@@ -145,17 +150,19 @@ class ZipOutput(
 	}
 
 	private fun <T> ZipOutputStream.withOutputImpl(block: (ZipOutputStream) -> T): T {
-		val res = block(this)
-		flush()
-		return res
+		return block(this)
 	}
 
 	private fun newOutput(): ZipOutputStream {
 		file.parentFile?.mkdirs()
-		return ZipOutputStream(FileOutputStream(file, false)).also {
+		return ZipOutputStream(BufferedOutputStream(FileOutputStream(file, false), BUFFER_SIZE)).also {
 			it.setLevel(compressionLevel)
 			cachedOutput = it
 		}
+	}
+
+	private fun levelForEntry(name: String): Int {
+		return if (isPrecompressedEntry(name)) Deflater.NO_COMPRESSION else compressionLevel
 	}
 
 	private fun Closeable.closeSafe() {
@@ -164,6 +171,19 @@ class ZipOutput(
 		} catch (e: NullPointerException) {
 			// Don't throw the "Deflater has been closed" exception
 			e.printStackTraceDebug()
+		}
+	}
+
+	companion object {
+		private const val BUFFER_SIZE = 64 * 1024
+		private val PRECOMPRESSED_EXTENSIONS = setOf(
+			"jpg", "jpeg", "png", "webp", "avif", "jxl", "gif", "heic", "heif", "zip", "cbz",
+		)
+
+		internal fun isPrecompressedEntry(name: String): Boolean {
+			val dot = name.lastIndexOf('.')
+			if (dot < 0 || dot == name.lastIndex) return false
+			return name.substring(dot + 1).lowercase(java.util.Locale.ROOT) in PRECOMPRESSED_EXTENSIONS
 		}
 	}
 }

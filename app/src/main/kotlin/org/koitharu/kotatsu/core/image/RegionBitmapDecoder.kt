@@ -81,9 +81,9 @@ class RegionBitmapDecoder(
 		val dstRatio = dstWidth / dstHeight.toDouble()
 		val rect = if (srcRatio < dstRatio) {
 			// probably manga
-			Rect(0, 0, srcWidth, (srcWidth / dstRatio).toInt().coerceAtLeast(1))
+			Rect(0, 0, srcWidth, (srcWidth / dstRatio).toInt().coerceIn(1, srcHeight))
 		} else {
-			Rect(0, 0, (srcHeight / dstRatio).toInt().coerceAtLeast(1), srcHeight)
+			Rect(0, 0, (srcHeight * dstRatio).toInt().coerceIn(1, srcWidth), srcHeight)
 		}
 		val scroll = options.getExtra(regionScrollKey)
 		if (scroll == SCROLL_UNDEFINED) {
@@ -147,7 +147,9 @@ class RegionBitmapDecoder(
 		inPremultiplied = options.premultipliedAlpha
 
 		// Decode the image as RGB_565 as an optimization if allowed.
-		if (options.allowRgb565 && config == Bitmap.Config.ARGB_8888 && outMimeType == "image/jpeg") {
+		val isJpeg = fetchResult.mimeType.equals("image/jpeg", ignoreCase = true) ||
+			fetchResult.mimeType.equals("image/jpg", ignoreCase = true)
+		if (options.allowRgb565 && config == Bitmap.Config.ARGB_8888 && isJpeg) {
 			config = Bitmap.Config.RGB_565
 		}
 

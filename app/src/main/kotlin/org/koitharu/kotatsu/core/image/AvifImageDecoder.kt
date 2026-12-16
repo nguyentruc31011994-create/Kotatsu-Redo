@@ -11,6 +11,8 @@ import coil3.decode.Decoder
 import coil3.decode.ImageSource
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
+import coil3.request.allowRgb565
+import coil3.request.bitmapConfig
 import coil3.request.maxBitmapSize
 import coil3.util.component1
 import coil3.util.component2
@@ -32,10 +34,12 @@ class AvifImageDecoder(
 			message = "Requested to decode byte buffer which cannot be handled by AvifDecoder",
 		)
 		try {
-			val config = if (decoder.depth == 8 || decoder.alphaPresent) {
-				Bitmap.Config.ARGB_8888
-			} else {
+			val useRgb565 = !decoder.alphaPresent && options.allowRgb565 &&
+				(options.bitmapConfig == Bitmap.Config.RGB_565 || options.bitmapConfig == Bitmap.Config.ARGB_8888)
+			val config = if (useRgb565) {
 				Bitmap.Config.RGB_565
+			} else {
+				Bitmap.Config.ARGB_8888
 			}
 			val bitmap = createBitmap(decoder.width, decoder.height, config)
 			val result = decoder.nextFrame(bitmap)

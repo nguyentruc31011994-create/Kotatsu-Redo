@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.koitharu.kotatsu.BuildConfig
 import org.koitharu.kotatsu.browser.cloudflare.CloudFlareCallback
 import org.koitharu.kotatsu.browser.cloudflare.CloudFlareClient
 import org.koitharu.kotatsu.browser.cloudflare.CloudFlareInterceptClient
@@ -135,7 +136,7 @@ class WebViewExecutor @Inject constructor(
                                 if (hasResumed) return@evaluateJavascript
                                 val content = result?.takeUnless { it == "null" }
                                 if (!content.isNullOrBlank()) {
-                                    println("DEBUG: Content found via polling. Returning immediately.")
+                                    if (BuildConfig.DEBUG) Log.d(TAG, "Content found via polling. Returning immediately.")
                                     resumeOnce(content)
                                 } else {
                                     handler.postDelayed(this, 1000)
@@ -148,22 +149,22 @@ class WebViewExecutor @Inject constructor(
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val url = request?.url ?: return false
                             val requestHost = url.host
-                            if (originalHost != null && requestHost != null && requestHost.contains(originalHost)) {
+                            if (originalHost != null && requestHost != null && isSameOrSubdomain(requestHost, originalHost)) {
                                 return false
                             }
-                            println("DEBUG: Blocked redirect to external domain: $url")
+                            if (BuildConfig.DEBUG) Log.d(TAG, "Blocked redirect to external domain: $url")
                             return true
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             if (hasResumed || url == "about:blank") return
-                            println("DEBUG: onPageFinished. Checking content...")
+                            if (BuildConfig.DEBUG) Log.d(TAG, "onPageFinished. Checking content...")
                             view?.evaluateJavascript(script) { result ->
                                 if (hasResumed) return@evaluateJavascript
                                 val content = result?.takeUnless { it == "null" }
                                 if (!content.isNullOrBlank()) {
-                                    println("DEBUG: Content found on pageFinished. Returning immediately.")
+                                    if (BuildConfig.DEBUG) Log.d(TAG, "Content found on pageFinished. Returning immediately.")
                                     resumeOnce(content)
                                 }
                             }
@@ -181,7 +182,7 @@ class WebViewExecutor @Inject constructor(
 
                     handler.postDelayed({
                         if (!hasResumed) {
-                            println("ERROR: Overall operation timed out.")
+                            if (BuildConfig.DEBUG) Log.w(TAG, "Overall operation timed out.")
                             resumeOnce(null)
                         }
                     }, timeoutMs)
@@ -251,7 +252,7 @@ class WebViewExecutor @Inject constructor(
 							webView.loadUrl(exception.url)
 						}
 					}
-					if (resolved == null) {
+					if (resolved == null && BuildConfig.DEBUG) {
 						Log.w(TAG, "Captcha auto-resolve timed out for ${exception.url}, dumping page HTML:")
 						dumpPageHtml(webView)
 					}
@@ -409,8 +410,15 @@ class WebViewExecutor @Inject constructor(
 		it.printStackTraceDebug()
 	}.getOrDefault(false)
 
+	private fun isSameOrSubdomain(host: String, expected: String): Boolean {
+		val h = host.lowercase(java.util.Locale.ROOT)
+		val e = expected.lowercase(java.util.Locale.ROOT)
+		return h == e || h.endsWith(".$e")
+	}
+
 	@MainThread
 	private suspend fun dumpPageHtml(webView: WebView) {
+		if (!BuildConfig.DEBUG) return
 		runCatchingCancellable {
 			val html = withTimeoutOrNull(2_000L) {
 				suspendCancellableCoroutine<String?> { cont ->

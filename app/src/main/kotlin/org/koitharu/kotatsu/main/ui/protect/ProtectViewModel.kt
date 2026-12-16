@@ -8,7 +8,6 @@ import org.koitharu.kotatsu.core.prefs.AppSettings
 import org.koitharu.kotatsu.core.ui.BaseViewModel
 import org.koitharu.kotatsu.core.util.ext.MutableEventFlow
 import org.koitharu.kotatsu.core.util.ext.call
-import org.koitharu.kotatsu.parsers.util.md5
 import javax.inject.Inject
 
 private const val PASSWORD_COMPARE_DELAY = 1_000L
@@ -34,13 +33,17 @@ class ProtectViewModel @Inject constructor(
 			return
 		}
 		job = launchLoadingJob {
-			val passwordHash = password.md5()
 			val appPasswordHash = settings.appPassword
-			if (passwordHash == appPasswordHash) {
-				unlock()
-			} else {
-				delay(PASSWORD_COMPARE_DELAY)
-				throw WrongPasswordException()
+			when (AppPasswordHasher.verify(password, appPasswordHash)) {
+				AppPasswordHasher.VerifyResult.MATCH -> unlock()
+				AppPasswordHasher.VerifyResult.MATCH_LEGACY_MD5 -> {
+					settings.appPassword = AppPasswordHasher.hash(password)
+					unlock()
+				}
+				AppPasswordHasher.VerifyResult.MISMATCH -> {
+					delay(PASSWORD_COMPARE_DELAY)
+					throw WrongPasswordException()
+				}
 			}
 		}
 	}

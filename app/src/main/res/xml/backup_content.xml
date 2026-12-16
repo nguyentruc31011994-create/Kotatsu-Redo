@@ -9,6 +9,15 @@
 	<exclude
 		domain="sharedpref"
 		path="opds_catalogues.xml" />
+	<exclude
+		domain="sharedpref"
+		path="community.xml" />
+	<exclude
+		domain="sharedpref"
+		path="cookies.xml" />
+	<exclude
+		domain="sharedpref"
+		path="parsers_bundle.xml" />
 	<exclude domain="database" />
 	<exclude domain="device_database" />
 	<exclude domain="external" />

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-	<cloud-backup disableIfNoEncryptionCapabilities="false">
+	<cloud-backup disableIfNoEncryptionCapabilities="true">
 		<include
 			domain="sharedpref"
 			path="." />
@@ -10,6 +10,15 @@
 		<exclude
 			domain="sharedpref"
 			path="opds_catalogues.xml" />
+		<exclude
+			domain="sharedpref"
+			path="community.xml" />
+		<exclude
+			domain="sharedpref"
+			path="cookies.xml" />
+		<exclude
+			domain="sharedpref"
+			path="parsers_bundle.xml" />
 		<exclude domain="database" />
 		<exclude domain="device_database" />
 		<exclude domain="external" />
@@ -24,6 +33,15 @@
 		<exclude
 			domain="sharedpref"
 			path="opds_catalogues.xml" />
+		<exclude
+			domain="sharedpref"
+			path="community.xml" />
+		<exclude
+			domain="sharedpref"
+			path="cookies.xml" />
+		<exclude
+			domain="sharedpref"
+			path="parsers_bundle.xml" />
 		<exclude domain="database" />
 		<exclude domain="device_database" />
 	</device-transfer>

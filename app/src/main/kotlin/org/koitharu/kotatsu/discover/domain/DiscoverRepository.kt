@@ -191,7 +191,7 @@ class DiscoverRepository @Inject constructor(
 	 * the server about a manga.
 	 */
 	suspend fun getLikeSeeds(): List<Manga> {
-		if (!communitySettings.isEnabled && !settings.isSuggestionsEnabled) {
+		if (!communitySettings.isEnabled) {
 			return emptyList()
 		}
 		val now = Instant.now()

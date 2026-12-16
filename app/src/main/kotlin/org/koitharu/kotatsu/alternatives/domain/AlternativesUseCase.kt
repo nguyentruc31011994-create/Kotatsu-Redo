@@ -8,8 +8,10 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koitharu.kotatsu.core.model.getLocale
 import org.koitharu.kotatsu.core.model.isNsfw
+import org.koitharu.kotatsu.core.model.unwrap
 import org.koitharu.kotatsu.core.parser.MangaRepository
 import org.koitharu.kotatsu.core.parser.ParserMangaRepository
 import org.koitharu.kotatsu.core.prefs.AppSettings
@@ -25,12 +27,15 @@ import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.search.domain.SearchKind
 import org.koitharu.kotatsu.search.domain.SearchV2Helper
 import org.koitharu.kotatsu.sourcescore.domain.SourceRanker
+import java.net.SocketTimeoutException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 
-private const val MAX_PARALLELISM = 8
+private const val MAX_PARALLELISM = 10
 private const val MAX_PER_SOURCE_PARALLELISM = 2
+private const val ALTERNATIVE_SEARCH_TIMEOUT_MS = 12_000L
+private const val WEBVIEW_ALTERNATIVE_SEARCH_TIMEOUT_MS = 25_000L
 private const val SOURCE_REPLACEMENT_TAG = "SourceReplacement"
 
 /** Highest value [AlternativesUseCase.priority] can return: locale +4, content type +1. */
@@ -218,11 +223,23 @@ class AlternativesUseCase @Inject constructor(
 		}
 		return channelFlow {
 			for (source in sources) {
+				val unwrapped = source.unwrap()
+				if (unwrapped is ParserMangaSource && unwrapped.isBroken) {
+					continue
+				}
 				launch {
 					val searchHelper = searchHelperFactory.create(source)
+					val timeoutMs = if (source.usesWebView()) {
+						WEBVIEW_ALTERNATIVE_SEARCH_TIMEOUT_MS
+					} else {
+						ALTERNATIVE_SEARCH_TIMEOUT_MS
+					}
 					val searchResult = runCatchingCancellable {
 						withSourcePermit(source) {
-							searchHelper(query, SearchKind.TITLE)?.manga
+							val boxed = withTimeoutOrNull(timeoutMs) {
+								AlternativeSearchBox(searchHelper(query, SearchKind.TITLE)?.manga)
+							} ?: throw SocketTimeoutException("Alternative search timed out after ${timeoutMs}ms")
+							boxed.value
 						}
 					}
 					searchResult.exceptionOrNull()?.let { error ->
@@ -312,16 +329,23 @@ class AlternativesUseCase @Inject constructor(
 
 	private fun MangaSource.priority(ref: MangaSource): Int {
 		var res = 0
-		if (this is ParserMangaSource && ref is ParserMangaSource) {
-			if (locale == ref.locale) {
+		val self = unwrap()
+		val other = ref.unwrap()
+		if (self is ParserMangaSource && other is ParserMangaSource) {
+			if (self.locale == other.locale) {
 				res += 4
-			} else if (locale.toLocale() == Locale.getDefault()) {
-				res += 2
+			} else {
+				val selfLang = self.locale.toLocale().language
+				if (selfLang.isNotEmpty() && selfLang.equals(Locale.getDefault().language, ignoreCase = true)) {
+					res += 2
+				}
 			}
-			if (contentType == ref.contentType) {
+			if (self.contentType == other.contentType) {
 				res++
 			}
 		}
 		return res
 	}
+
+	private class AlternativeSearchBox(val value: List<Manga>?)
 }

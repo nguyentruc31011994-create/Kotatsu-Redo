@@ -3,6 +3,7 @@ package org.koitharu.kotatsu.core.parser
 import android.util.Log
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.koitharu.kotatsu.BuildConfig
@@ -19,12 +20,20 @@ class MirrorSwitcher @Inject constructor(
 ) {
 
 	private val blacklist = java.util.Collections.synchronizedSet(HashSet<ParserMangaSource>())
-	private val mutex: Mutex = Mutex()
+	private val mutexes = HashMap<String, Mutex>()
+
+	private fun mutexFor(source: ParserMangaSource): Mutex = synchronized(mutexes) {
+		mutexes.getOrPut(source.name) { Mutex() }
+	}
 
 	val isEnabled: Boolean
 		get() = settings.isMirrorSwitchingEnabled
 
-	suspend fun <T : Any> trySwitchMirror(repository: ParserMangaRepository, loader: suspend () -> T?): T? {
+	suspend fun <T : Any> trySwitchMirror(
+		repository: ParserMangaRepository,
+		allowEmptyResult: Boolean = false,
+		loader: suspend () -> T?,
+	): T? {
 		val source = repository.source
 		if (!isEnabled || source in blacklist) {
 			return null
@@ -34,26 +43,31 @@ class MirrorSwitcher @Inject constructor(
 		if (availableMirrors.size <= 1 || currentHost !in availableMirrors) {
 			return null
 		}
-		mutex.withLock {
+		mutexFor(source).withLock {
 			if (source in blacklist) {
 				return null
 			}
 			logd { "Looking for mirrors for ${source}..." }
 			runCatchingCancellable {
-				findRedirect(repository)
+				withTimeoutOrNull(REDIRECT_TIMEOUT_MS) {
+					findRedirect(repository)
+				}
 			}.getOrNull()?.let { mirror ->
 				repository.domain = mirror
 				runCatchingCancellable {
-					loader()?.takeIfValid()
+					loader()?.takeIfValid(allowEmptyResult)
 				}.getOrNull()?.let {
 					logd { "Found redirect for $source: $mirror" }
 					return it
 				}
 			}
 			for (mirror in availableMirrors) {
+				if (mirror == currentHost) {
+					continue
+				}
 				repository.domain = mirror
 				runCatchingCancellable {
-					loader()?.takeIfValid()
+					loader()?.takeIfValid(allowEmptyResult)
 				}.getOrNull()?.let {
 					logd { "Found mirror for $source: $mirror" }
 					return it
@@ -90,9 +104,9 @@ class MirrorSwitcher @Inject constructor(
 		}
 	}
 
-	private fun <T : Any> T.takeIfValid() = takeIf {
+	private fun <T : Any> T.takeIfValid(allowEmptyResult: Boolean = false) = takeIf {
 		when (it) {
-			is Collection<*> -> it.isNotEmpty()
+			is Collection<*> -> allowEmptyResult || it.isNotEmpty()
 			else -> true
 		}
 	}
@@ -100,6 +114,7 @@ class MirrorSwitcher @Inject constructor(
 	private companion object {
 
 		const val TAG = "MirrorSwitcher"
+		const val REDIRECT_TIMEOUT_MS = 5_000L
 
 		inline fun logd(message: () -> String) {
 			if (BuildConfig.DEBUG) {

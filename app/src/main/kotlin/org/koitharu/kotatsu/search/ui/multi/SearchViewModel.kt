@@ -21,10 +21,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koitharu.kotatsu.R
 import org.koitharu.kotatsu.core.model.LocalMangaSource
 import org.koitharu.kotatsu.core.model.UnknownMangaSource
 import org.koitharu.kotatsu.core.model.isNsfw
+import org.koitharu.kotatsu.core.model.unwrap
 import org.koitharu.kotatsu.core.nav.AppRouter
 import org.koitharu.kotatsu.core.prefs.ListMode
 import org.koitharu.kotatsu.core.ui.BaseViewModel
@@ -48,12 +50,16 @@ import org.koitharu.kotatsu.parsers.model.MangaState
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import org.koitharu.kotatsu.parsers.util.runCatchingCancellable
 import org.koitharu.kotatsu.search.domain.SearchKind
+import org.koitharu.kotatsu.search.domain.SearchResults
 import org.koitharu.kotatsu.search.domain.SearchV2Helper
 import org.koitharu.kotatsu.sourcescore.domain.SourceRanker
+import java.net.SocketTimeoutException
 import java.util.Locale
 import javax.inject.Inject
 
-private const val MAX_PARALLELISM = 4
+private const val MAX_PARALLELISM = 10
+private const val SEARCH_SOURCE_TIMEOUT_MS = 12_000L
+private const val CIRCUIT_OPEN_SEARCH_TIMEOUT_MS = 5_000L
 
 /** Highest value [SearchViewModel.priority] returns: +2 for a locale match. */
 private const val MAX_LOCALE_PRIORITY = 2.0
@@ -211,7 +217,9 @@ class SearchViewModel @Inject constructor(
 			val sources = if (pinnedOnly.value) {
 				emptyList()
 			} else {
-				sourcesRepository.getDisabledSources().toList().rankedForSweep(batch = 1)
+				sourcesRepository.getDisabledSources()
+					.filterNot { it.isBrokenSource() }
+					.rankedForSweep(batch = 1)
 			}
 			sweptSources.addAll(sources)
 			val semaphore = Semaphore(MAX_PARALLELISM)
@@ -230,19 +238,24 @@ class SearchViewModel @Inject constructor(
 		searchJob = launchLoadingJob(Dispatchers.Default) {
 			prevJob?.cancelAndJoin()
 			val states = _selectedStates.value
-			appendResult(searchHistory())
-			appendResult(searchFavorites())
-			appendResult(searchLocal())
-			val sources = getPresetSourcesOrDefault().rankedForSweep(batch = 0)
+			val localJobs = listOf(
+				launch { appendResult(searchHistory()) },
+				launch { appendResult(searchFavorites()) },
+				launch { appendResult(searchLocal()) },
+			)
+			val sources = getPresetSourcesOrDefault()
+				.filterNot { it.isBrokenSource() }
+				.rankedForSweep(batch = 0)
 			sweptSources.addAll(sources)
 			val semaphore = Semaphore(MAX_PARALLELISM)
-			sources.map { source ->
+			val remoteJobs = sources.map { source ->
 				launch {
 					semaphore.withPermit {
 						appendResult(searchSource(source, states))
 					}
 				}
-			}.joinAll()
+			}
+			(localJobs + remoteJobs).joinAll()
 		}
 	}
 
@@ -251,46 +264,59 @@ class SearchViewModel @Inject constructor(
 	private suspend fun searchSource(
 		source: MangaSource,
 		states: Set<MangaState> = _selectedStates.value,
-	): SearchResultsListModel? = runCatchingCancellable {
-		val searchHelper = searchHelperFactory.create(source)
-		searchHelper(query, kind, states)
-	}.fold(
-		onSuccess = { result ->
-			if (result == null || result.manga.isEmpty()) {
-				null
-			} else {
-				val list = mangaListMapper.toListModelList(
-					manga = result.manga,
-					mode = ListMode.GRID,
-				)
-				SearchResultsListModel(
-					titleResId = 0,
-					source = source,
-					list = list,
-					error = null,
-					listFilter = result.listFilter,
-					sortOrder = result.sortOrder,
-					isHot = displayRanks[source.name]?.isHot == true,
-				)
-			}
-		},
-		onFailure = { error ->
-			error.printStackTraceDebug()
-			if (source is ParserMangaSource && source.isBroken) {
-				null
-			} else {
-				SearchResultsListModel(
-					titleResId = 0,
-					source = source,
-					listFilter = null,
-					sortOrder = null,
-					list = emptyList(),
-					error = error,
-					isHot = displayRanks[source.name]?.isHot == true,
-				)
-			}
-		},
-	)
+	): SearchResultsListModel? {
+		if (source.isBrokenSource()) {
+			return null
+		}
+		val timeoutMs = if (displayRanks[source.name]?.isCircuitOpen == true) {
+			CIRCUIT_OPEN_SEARCH_TIMEOUT_MS
+		} else {
+			SEARCH_SOURCE_TIMEOUT_MS
+		}
+		return runCatchingCancellable {
+			val searchHelper = searchHelperFactory.create(source)
+			val boxed = withTimeoutOrNull(timeoutMs) {
+				SearchBox(searchHelper(query, kind, states))
+			} ?: throw SocketTimeoutException("Search timed out after ${timeoutMs}ms")
+			boxed.value
+		}.fold(
+			onSuccess = { result ->
+				if (result == null || result.manga.isEmpty()) {
+					null
+				} else {
+					val list = mangaListMapper.toListModelList(
+						manga = result.manga,
+						mode = ListMode.GRID,
+					)
+					SearchResultsListModel(
+						titleResId = 0,
+						source = source,
+						list = list,
+						error = null,
+						listFilter = result.listFilter,
+						sortOrder = result.sortOrder,
+						isHot = displayRanks[source.name]?.isHot == true,
+					)
+				}
+			},
+			onFailure = { error ->
+				error.printStackTraceDebug()
+				if (source.isBrokenSource()) {
+					null
+				} else {
+					SearchResultsListModel(
+						titleResId = 0,
+						source = source,
+						listFilter = null,
+						sortOrder = null,
+						list = emptyList(),
+						error = error,
+						isHot = displayRanks[source.name]?.isHot == true,
+					)
+				}
+			},
+		)
+	}
 
 	private suspend fun searchHistory(): SearchResultsListModel? = runCatchingCancellable {
 		historyRepository.search(query, kind, Int.MAX_VALUE)
@@ -400,13 +426,12 @@ class SearchViewModel @Inject constructor(
 		}
 	}
 
-	private fun MangaSource.priority(): Int {
-		var res = 0
-		if (this is ParserMangaSource) {
-			if (locale.toLocale() == Locale.getDefault()) res += 2
-		}
-		return res
+	private fun MangaSource.isBrokenSource(): Boolean {
+		val unwrapped = unwrap()
+		return unwrapped is ParserMangaSource && unwrapped.isBroken
 	}
+
+	private fun MangaSource.priority(): Int = sourceLocalePriority(this)
 
 	/**
 	 * Orders a sweep so the sources most likely to answer are asked first.
@@ -428,7 +453,9 @@ class SearchViewModel @Inject constructor(
 			sources = this,
 			affinityOf = { source -> source.priority() / MAX_LOCALE_PRIORITY },
 		)
-		ranked.forEach { displayRanks[it.source.name] = DisplayRank(batch, it.isHot, it.composite) }
+		ranked.forEach {
+			displayRanks[it.source.name] = DisplayRank(batch, it.isHot, it.composite, it.isCircuitOpen)
+		}
 		return ranked.map { it.source }
 	}
 
@@ -442,6 +469,14 @@ class SearchViewModel @Inject constructor(
 	 */
 	private fun List<SearchResultsListModel>.sortedForDisplay(): List<SearchResultsListModel> = sortedWith(
 		compareBy<SearchResultsListModel> { displayRanks[it.source.name]?.batch ?: -1 }
+			.thenBy {
+				when {
+					it.titleResId == R.string.history -> 0
+					it.titleResId == R.string.favourites -> 1
+					it.source == LocalMangaSource -> 2
+					else -> 3
+				}
+			}
 			.thenByDescending { displayRanks[it.source.name]?.isHot == true }
 			.thenByDescending { displayRanks[it.source.name]?.composite ?: 0.0 },
 	)
@@ -451,7 +486,10 @@ class SearchViewModel @Inject constructor(
 		val batch: Int,
 		val isHot: Boolean,
 		val composite: Double,
+		val isCircuitOpen: Boolean = false,
 	)
+
+	private class SearchBox(val value: SearchResults?)
 
 	private suspend fun getPresetSourcesOrDefault(): List<MangaSource> {
 		val presetId = settings.activeSourcePresetId
@@ -480,6 +518,20 @@ class SearchViewModel @Inject constructor(
 			MangaState.ABANDONED,
 			MangaState.UPCOMING,
 		)
+
+		internal fun sourceLocalePriority(
+			source: MangaSource,
+			defaultLocale: Locale = Locale.getDefault(),
+		): Int {
+			val unwrapped = source.unwrap()
+			if (unwrapped is ParserMangaSource) {
+				val sourceLang = unwrapped.locale.toLocale().language
+				if (sourceLang.isNotEmpty() && sourceLang.equals(defaultLocale.language, ignoreCase = true)) {
+					return 2
+				}
+			}
+			return 0
+		}
 
 		internal fun filterResultsByStates(
 			rows: List<SearchResultsListModel>,

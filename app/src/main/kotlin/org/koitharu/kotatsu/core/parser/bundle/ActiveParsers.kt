@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update
 import org.koitharu.kotatsu.parsers.DirectParsersAccess
 import org.koitharu.kotatsu.parsers.ParsersBundle
 import org.koitharu.kotatsu.parsers.core.ParsersBundleImpl
+import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.ParserMangaSource
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -47,15 +48,22 @@ object ActiveParsers {
 	val isBuiltIn: Boolean
 		get() = current().bundle === builtIn
 
-	/** Every source there is, the broken ones included, always in the same order. */
+	internal val ALLOWED_EXTRA_SOURCES: Set<String> = setOf("COMICK_FUN", "XBATCAT")
+
+	internal fun isSourceAllowed(source: ParserMangaSource): Boolean =
+		!source.isBroken &&
+			source.contentType != ContentType.HENTAI &&
+			(source.locale == "vi" || source.name in ALLOWED_EXTRA_SOURCES)
+
+	/** Every allowed source in the active parsers, always in the same order. */
 	val sources: List<ParserMangaSource>
-		get() = current().bundle.sources
+		get() = current().sources
 
 	/** The sources to offer, in that same order. */
 	val workingSources: Set<ParserMangaSource>
 		get() = current().working
 
-	fun findSource(name: String): ParserMangaSource? = current().bundle.findSource(name)
+	fun findSource(name: String): ParserMangaSource? = current().byName[name]
 
 	/** The current [generation], then every later one. */
 	fun observe(): Flow<Int> = generations.map { it.number }.distinctUntilChanged()
@@ -123,8 +131,16 @@ object ActiveParsers {
 		val number: Int,
 	) {
 
+		val sources: List<ParserMangaSource> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+			Collections.unmodifiableList(bundle.sources.filter(::isSourceAllowed))
+		}
+
 		val working: Set<ParserMangaSource> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-			Collections.unmodifiableSet(bundle.sources.filterNotTo(LinkedHashSet()) { it.isBroken })
+			Collections.unmodifiableSet(LinkedHashSet(sources))
+		}
+
+		val byName: Map<String, ParserMangaSource> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+			sources.associateByTo(HashMap(sources.size * 2)) { it.name }
 		}
 	}
 }

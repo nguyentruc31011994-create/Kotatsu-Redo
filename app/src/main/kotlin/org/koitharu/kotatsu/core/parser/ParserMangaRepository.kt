@@ -63,7 +63,8 @@ class ParserMangaRepository(
 	override fun intercept(chain: Interceptor.Chain): Response = parser.intercept(chain)
 
 	override suspend fun getList(offset: Int, order: SortOrder?, filter: MangaListFilter?): List<Manga> {
-		return withMirrors {
+		val allowEmpty = !filter?.query.isNullOrEmpty()
+		return withMirrors(allowEmptyResult = allowEmpty) {
 			parser.getList(offset, order ?: defaultSortOrder, filter ?: MangaListFilter.EMPTY)
 		}
 	}
@@ -110,22 +111,25 @@ class ParserMangaRepository(
 
 	fun getConfig() = parser.config as SourceSettings
 
-	private suspend fun <T : Any> withMirrors(block: suspend () -> T): T {
+	private suspend fun <T : Any> withMirrors(
+		allowEmptyResult: Boolean = false,
+		block: suspend () -> T,
+	): T {
 		if (!mirrorSwitcher.isEnabled) {
 			return block()
 		}
 		val initialResult = runCatchingCancellable { block() }
-		if (initialResult.isValidResult()) {
+		if (initialResult.isValidResult(allowEmptyResult)) {
 			return initialResult.getOrThrow()
 		}
-		val newResult = mirrorSwitcher.trySwitchMirror(this, block)
+		val newResult = mirrorSwitcher.trySwitchMirror(this, allowEmptyResult, block)
 		return newResult ?: initialResult.getOrThrow()
 	}
 
-	private fun Result<Any>.isValidResult() = fold(
+	private fun Result<Any>.isValidResult(allowEmptyResult: Boolean = false) = fold(
 		onSuccess = {
 			when (it) {
-				is Collection<*> -> it.isNotEmpty()
+				is Collection<*> -> isValidCollectionResult(it.size, allowEmptyResult)
 				else -> true
 			}
 		},
@@ -141,5 +145,11 @@ class ParserMangaRepository(
 		is ProxyConfigException -> true
 
 		else -> false
+	}
+
+	companion object {
+
+		internal fun isValidCollectionResult(size: Int, allowEmptyResult: Boolean): Boolean =
+			allowEmptyResult || size > 0
 	}
 }

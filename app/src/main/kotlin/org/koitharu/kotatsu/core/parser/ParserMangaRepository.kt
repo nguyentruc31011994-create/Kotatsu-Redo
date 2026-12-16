@@ -130,14 +130,16 @@ class ParserMangaRepository(
 			}
 		},
 		onFailure = {
-			when (it.cause) {
-				is CloudFlareProtectedException,
-				is AuthRequiredException,
-				is InteractiveActionRequiredException,
-				is ProxyConfigException -> true
-
-				else -> false
-			}
+			isNonMirrorError(it) || isNonMirrorError(it.cause)
 		},
 	)
+
+	private fun isNonMirrorError(error: Throwable?): Boolean = when (error) {
+		is CloudFlareProtectedException,
+		is AuthRequiredException,
+		is InteractiveActionRequiredException,
+		is ProxyConfigException -> true
+
+		else -> false
+	}
 }

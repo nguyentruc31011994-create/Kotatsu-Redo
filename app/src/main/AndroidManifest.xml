@@ -524,7 +524,7 @@
 			android:name="androidx.startup.InitializationProvider"
 			android:authorities="${applicationId}.androidx-startup"
 			android:exported="false"
-			tools:node="remove">
+			tools:node="merge">
 			<meta-data
 				android:name="androidx.work.WorkManagerInitializer"
 				android:value="androidx.startup"
@@ -592,6 +592,8 @@
 				<data android:scheme="http" />
 				<data android:scheme="https" />
 
+				<data android:host="truyenggvn.com" />
+				<data android:host="vivicomic.com" />
 				<data android:host="bato.to" />
 				<data android:host="batocomic.com" />
 				<data android:host="batocomic.net" />

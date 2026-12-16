@@ -80,7 +80,7 @@ class ExportEpubUseCase @Inject constructor(
 			read
 		}
 		val documents = ArrayList<EpubDocument>()
-		val archives = HashMap<String, ZipFile>()
+		val archives = LinkedHashMap<String, ZipFile>(8, 0.75f, true)
 		try {
 			for ((i, chapter) in chapters.withIndex()) {
 				currentCoroutineContext().ensureActive()
@@ -147,7 +147,17 @@ class ExportEpubUseCase @Inject constructor(
 
 	private fun readBytes(archives: MutableMap<String, ZipFile>, url: String): ByteArray? {
 		val source = BookPaths.parseChapterUrl(url) ?: return null
-		val zip = archives.getOrPut(source.filePath) { ZipFile(File(source.filePath)) }
+		val zip = archives[source.filePath] ?: run {
+			if (archives.size >= 4) {
+				val oldest = archives.entries.iterator()
+				if (oldest.hasNext()) {
+					val entry = oldest.next()
+					runCatching { entry.value.close() }
+					oldest.remove()
+				}
+			}
+			ZipFile(File(source.filePath)).also { archives[source.filePath] = it }
+		}
 		val entry = zip.getEntry(source.entryPath) ?: return null
 		if (entry.size > MAX_ENTRY_BYTES) {
 			return null

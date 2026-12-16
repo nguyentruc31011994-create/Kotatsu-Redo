@@ -132,19 +132,25 @@ class WebViewRequestInterceptorExecutor @Inject constructor(
                             Log.d(TAG_VRF, "Cleaning up WebView after operation")
                             if (Thread.currentThread() == Looper.getMainLooper().thread) {
                                 releaseWebView(wv)
-                                if (ex != null) continuation.resumeWithException(ex)
-                                else continuation.resume(resultDeferred.getCompleted())
+                                if (continuation.isActive) {
+                                    if (ex != null) continuation.resumeWithException(ex)
+                                    else continuation.resume(resultDeferred.getCompleted())
+                                }
                             } else {
                                 mainHandler.post {
                                     releaseWebView(wv)
-                                    if (ex != null) continuation.resumeWithException(ex)
-                                    else continuation.resume(resultDeferred.getCompleted())
+                                    if (continuation.isActive) {
+                                        if (ex != null) continuation.resumeWithException(ex)
+                                        else continuation.resume(resultDeferred.getCompleted())
+                                    }
                                 }
                             }
                         } ?: run {
                             // No WebView to clean up, resume immediately
-                            if (ex != null) continuation.resumeWithException(ex)
-                            else continuation.resume(resultDeferred.getCompleted())
+                            if (continuation.isActive) {
+                                if (ex != null) continuation.resumeWithException(ex)
+                                else continuation.resume(resultDeferred.getCompleted())
+                            }
                         }
                     }
                     continuation.invokeOnCancellation {

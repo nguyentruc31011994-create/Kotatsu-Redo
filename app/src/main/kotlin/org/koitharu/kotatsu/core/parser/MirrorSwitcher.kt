@@ -18,7 +18,7 @@ class MirrorSwitcher @Inject constructor(
 	@MangaHttpClient private val okHttpClient: OkHttpClient,
 ) {
 
-	private val blacklist = HashSet<ParserMangaSource>()
+	private val blacklist = java.util.Collections.synchronizedSet(HashSet<ParserMangaSource>())
 	private val mutex: Mutex = Mutex()
 
 	val isEnabled: Boolean
@@ -39,7 +39,9 @@ class MirrorSwitcher @Inject constructor(
 				return null
 			}
 			logd { "Looking for mirrors for ${source}..." }
-			findRedirect(repository)?.let { mirror ->
+			runCatchingCancellable {
+				findRedirect(repository)
+			}.getOrNull()?.let { mirror ->
 				repository.domain = mirror
 				runCatchingCancellable {
 					loader()?.takeIfValid()

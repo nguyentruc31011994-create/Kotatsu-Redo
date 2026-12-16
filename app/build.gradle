@@ -21,7 +21,7 @@ plugins {
 // along with stray whitespace - to make that paste mistake harmless instead of silently wrong.
 // The key parsers downloaded by the official builds have to be signed with. Its other half is a secret of the
 // parsers repository, PARSERS_SIGNING_KEY.
-def parsersBundlePublicKey = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA4WroqfxGfT+ObvS1ZrFVeTv3fV5kpS6j2CofE+USn0HsGaHAe0t70RdjBlNhOEDCyF8c/49w4S2IXQYpU5paA=='
+def parsersBundlePublicKey = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECf/ZgYoaD2jN15Q20lywwJXK5ZVtRsP3+CqvRVtq/0cX8OVhPitlCQ2Z/DtbO/5XM75tUMY7r6RypEAbcKSkEg=='
 
 def readSecret = { String fileKey, String envKey ->
 	def props = new Properties()
@@ -51,7 +51,7 @@ android {
     }
 
     defaultConfig {
-		applicationId 'io.github.kotatsuredo.kotatsu'
+		applicationId 'io.github.nguyentruc31011994.kotatsu'
 		minSdk = 23
 		targetSdk = 37
 		versionCode = 2051
@@ -97,13 +97,24 @@ android {
 		// `parsers_bundle_key` in local.properties or PARSERS_BUNDLE_URL and PARSERS_BUNDLE_KEY in the
 		// environment, or set the key to `none` to take no parsers from anywhere.
 		def parsersBundleUrl = readSecret('parsers_bundle_url', 'PARSERS_BUNDLE_URL')
-			?: 'https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/releases/download/parsers-bundle'
+			?: 'https://github.com/nguyentruc31011994-create/kotatsu-parsers-redo/releases/download/parsers-bundle'
 		def parsersBundleKey = readSecret('parsers_bundle_key', 'PARSERS_BUNDLE_KEY') ?: parsersBundlePublicKey
 		if (parsersBundleKey == 'none') {
 			parsersBundleKey = ''
 		}
 		buildConfigField 'String', 'PARSERS_BUNDLE_URL', "\"${parsersBundleUrl}\""
 		buildConfigField 'String', 'PARSERS_BUNDLE_KEY', "\"${parsersBundleKey}\""
+	}
+	signingConfigs {
+		release {
+			def ksPath = System.getenv('RELEASE_KEYSTORE_PATH')
+			if (ksPath) {
+				storeFile file(ksPath)
+				storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+				keyAlias System.getenv('RELEASE_KEY_ALIAS')
+				keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+			}
+		}
 	}
 	buildTypes {
 		debug {
@@ -113,6 +124,9 @@ android {
 			minifyEnabled true
 			shrinkResources true
 			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+			if (System.getenv('RELEASE_KEYSTORE_PATH')) {
+				signingConfig signingConfigs.release
+			}
 		}
 		nightly {
 			initWith release

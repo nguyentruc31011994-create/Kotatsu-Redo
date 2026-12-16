@@ -535,6 +535,7 @@ internal class SupertonicSpeechEngine(
 	companion object {
 		private const val DEFAULT_NUM_STEPS = 5
 		private const val LOOKAHEAD_SENTENCES = 3
+		private const val IDLE_UNLOAD_DELAY_MS = 60_000L
 
 		private val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 		private val modelMutex = Mutex()
@@ -542,8 +543,12 @@ internal class SupertonicSpeechEngine(
 		@Volatile
 		private var loaded: LoadedModel? = null
 
+		@Volatile
+		private var idleUnloadJob: Job? = null
+
 		/** Pre-loads the 4 ONNX sessions on a background thread (e.g. when opening the TTS menu in standby). */
 		fun prewarm(context: Context) {
+			cancelIdleModelRelease()
 			val appCtx = context.applicationContext
 			if (loaded != null || !SupertonicModelManager.isInstalled(appCtx)) return
 			sharedScope.launch {
@@ -551,7 +556,21 @@ internal class SupertonicSpeechEngine(
 			}
 		}
 
+		fun cancelIdleModelRelease() {
+			idleUnloadJob?.cancel()
+			idleUnloadJob = null
+		}
+
+		fun scheduleIdleModelRelease(delayMs: Long = IDLE_UNLOAD_DELAY_MS) {
+			idleUnloadJob?.cancel()
+			idleUnloadJob = sharedScope.launch {
+				kotlinx.coroutines.delay(delayMs)
+				releaseSharedModel()
+			}
+		}
+
 		fun releaseSharedModel() {
+			cancelIdleModelRelease()
 			val existing = loaded
 			loaded = null
 			if (existing != null) {
@@ -564,6 +583,7 @@ internal class SupertonicSpeechEngine(
 		}
 
 		private suspend fun ensureModel(context: Context): LoadedModel = modelMutex.withLock {
+			cancelIdleModelRelease()
 			loaded?.let { return@withLock it }
 			val dir = SupertonicModelManager.modelDir(context.applicationContext)
 			check(SupertonicModelManager.isValidModelDir(dir)) { "Supertonic 3 model is not installed" }

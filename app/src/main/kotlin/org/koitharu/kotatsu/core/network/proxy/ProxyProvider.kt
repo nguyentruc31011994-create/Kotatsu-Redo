@@ -90,8 +90,21 @@ class ProxyProvider @Inject constructor(
 					append(settings.proxyPort)
 				}
 				if (settings.proxyType == Proxy.Type.SOCKS) {
-					System.setProperty("java.net.socks.username", settings.proxyLogin)
-					System.setProperty("java.net.socks.password", settings.proxyPassword)
+					val login = settings.proxyLogin
+					val password = settings.proxyPassword
+					if (login != null) {
+						System.setProperty("java.net.socks.username", login)
+					} else {
+						System.clearProperty("java.net.socks.username")
+					}
+					if (password != null) {
+						System.setProperty("java.net.socks.password", password)
+					} else {
+						System.clearProperty("java.net.socks.password")
+					}
+				} else {
+					System.clearProperty("java.net.socks.username")
+					System.clearProperty("java.net.socks.password")
 				}
 				val proxyConfig = ProxyConfig.Builder()
 					.addProxyRule(url)
@@ -165,7 +178,7 @@ class ProxyProvider @Inject constructor(
 		}
 
 		public override fun getPasswordAuthentication(): PasswordAuthentication? {
-			if (!isProxyEnabled()) {
+			if (!isProxyEnabled() || requestorType != RequestorType.PROXY) {
 				return null
 			}
 			val login = settings.proxyLogin ?: return null

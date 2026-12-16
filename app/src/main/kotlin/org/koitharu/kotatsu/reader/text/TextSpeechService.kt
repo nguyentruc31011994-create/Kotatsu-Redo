@@ -105,6 +105,9 @@ class TextSpeechService : Service() {
 	}
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+		if (intent?.action == null) {
+			promoteToForeground()
+		}
 		when (intent?.action) {
 			ACTION_TOGGLE -> if (paused) resume() else pause()
 			ACTION_PREV -> skipBy(-1)
@@ -112,6 +115,13 @@ class TextSpeechService : Service() {
 			ACTION_STOP -> stopPlayback()
 		}
 		return START_NOT_STICKY
+	}
+
+	override fun onTrimMemory(level: Int) {
+		super.onTrimMemory(level)
+		if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && paused) {
+			SupertonicSpeechEngine.releaseSharedModel()
+		}
 	}
 
 	override fun onDestroy() {
@@ -122,6 +132,7 @@ class TextSpeechService : Service() {
 		abandonAudioFocus()
 		supertonicEngine?.release()
 		supertonicEngine = null
+		SupertonicSpeechEngine.scheduleIdleModelRelease()
 		mediaSession?.isActive = false
 		mediaSession?.release()
 		mediaSession = null

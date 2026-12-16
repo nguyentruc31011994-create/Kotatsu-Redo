@@ -211,13 +211,8 @@ class MangaLoaderContextImpl @Inject constructor(
     }
 
     private fun obtainWebViewUserAgent(): String {
-        val mainDispatcher = Dispatchers.Main.immediate
-        return if (!mainDispatcher.isDispatchNeeded(EmptyCoroutineContext)) {
-            webViewExecutor.getDefaultUserAgentSync()
-        } else {
-            runBlocking(mainDispatcher) {
-                webViewExecutor.getDefaultUserAgentSync()
-            }
-        } ?: UserAgents.FIREFOX_MOBILE
+        return runCatching {
+            android.webkit.WebSettings.getDefaultUserAgent(androidContext)
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: UserAgents.FIREFOX_MOBILE
     }
 }

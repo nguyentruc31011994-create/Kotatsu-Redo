@@ -199,7 +199,7 @@ class ImageActivity : BaseActivity<ActivityImageBinding>(),
 
 		private fun setImageDrawable(drawable: Drawable?) {
 			if (drawable != null) {
-				view.setImage(ImageSource.bitmap(drawable.toBitmap()))
+				view.setImage(ImageSource.cachedBitmap(drawable.toBitmap()))
 			} else {
 				view.recycle()
 			}
